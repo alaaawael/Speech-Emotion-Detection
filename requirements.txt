@@ -1,0 +1,10 @@
+tensorflow
+# keras  <-- Removed: TensorFlow 2.0+ installs its own compatible Keras automatically
+librosa>=0.10.1
+numpy>=1.26.0
+pandas>=2.1.0
+scikit-learn>=1.3.2
+flask>=3.0.0
+flask-cors>=4.0.0
+soundfile>=0.12.1
+pydub>=0.25.1

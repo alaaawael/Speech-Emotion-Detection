@@ -1,0 +1,89 @@
+{
+  "emotion_accuracy": 0.2673611044883728,
+  "emotion_f1_score": 0.11280441400304414,
+  "confusion_matrix": [
+    [
+      0,
+      0,
+      0,
+      0,
+      38,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      38,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      58,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      39,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      77,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      38,
+      0
+    ]
+  ],
+  "speaker_accuracy": 0.8958333134651184,
+  "emotion_classes": [
+    "angry",
+    "happy",
+    "neutral",
+    "sad",
+    "scared",
+    "surprised"
+  ],
+  "speaker_classes": [
+    "Speaker_01",
+    "Speaker_02",
+    "Speaker_03",
+    "Speaker_04",
+    "Speaker_05",
+    "Speaker_06",
+    "Speaker_07",
+    "Speaker_08",
+    "Speaker_09",
+    "Speaker_10",
+    "Speaker_11",
+    "Speaker_12",
+    "Speaker_13",
+    "Speaker_14",
+    "Speaker_15",
+    "Speaker_16",
+    "Speaker_17",
+    "Speaker_18",
+    "Speaker_19",
+    "Speaker_20",
+    "Speaker_21",
+    "Speaker_22",
+    "Speaker_23",
+    "Speaker_24"
+  ]
+}
