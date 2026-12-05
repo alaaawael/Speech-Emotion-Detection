@@ -1,0 +1,168 @@
+# Speech Emotion Detection
+
+Record a few seconds of speech in the browser and get back the speaker's emotion and identity, served by a Flask API running two trained models.
+
+<!-- Screenshot: drop the recording screen here, e.g. ![Recording screen](docs/screenshot-record.png) -->
+<!-- Demo: a 10 second screen recording of a prediction is the single most useful thing you can add, e.g. ![Demo](docs/demo.gif) -->
+<!-- Live URL: once deployed, put it here as "**Live demo:** https://..." -->
+
+## What it does
+
+A voice recording goes to a Flask endpoint, gets cleaned up and turned into features, and comes back as two predictions: which of the supported emotions the speaker sounds like, and which known speaker it is. The front end handles recording, uploading, and showing the result, so the whole loop works without touching a terminal.
+
+Two models do the work: a CNN with an attention layer for emotion, and a second network for speaker identity. Around them sits what makes the result usable, from turning raw audio into the feature shape the models expect to keeping both loaded once at startup instead of on every request.
+
+## Features
+
+- Emotion classification across the trained emotion classes, **74.3% test accuracy**
+- Speaker identification across the enrolled speakers, **96.5% test accuracy**
+- Audio preprocessing with silence trimming and band filtering before inference
+- Flask REST API with health, metrics, emotion list, speaker list and prediction endpoints
+- React front end with recording, upload, loading state and result display
+- Models, scalers and label encoders loaded once at startup
+
+## API
+
+| Method | Endpoint | What it returns |
+| --- | --- | --- |
+| GET | `/api/health` | Service status and whether the models are loaded |
+| GET | `/api/metrics` | Accuracy of both models from `model_metrics.json` |
+| GET | `/api/emotions` | The emotion labels the model can return |
+| GET | `/api/speakers` | The speakers the model was trained on |
+| POST | `/api/predict` | Emotion, speaker, confidence scores for an uploaded audio file |
+
+## Tech stack
+
+- **Backend:** Python, Flask, flask-cors, TensorFlow / Keras, librosa, pydub, scikit-learn, numpy, pandas
+- **Frontend:** React 19, Vite 7, Tailwind CSS 3, lucide-react
+- **Models:** a CNN with an attention layer for emotion, a second Keras model for speaker identification
+
+## Project structure
+
+```
+Speech-Emotion-Detection/
+├── backend/
+│   ├── app.py                      # Flask app, all endpoints
+│   ├── run.py                      # entry point, starts the API on port 5000
+│   ├── train.py                    # preprocessing, model definition and training
+│   ├── models.py                   # model architecture helpers
+│   ├── model_metrics.json          # saved accuracy of both models
+│   ├── emotion_model_high_accuracy.h5
+│   ├── speaker_model.h5
+│   ├── emotion_encoder.pkl         # label encoder for emotions
+│   ├── speaker_encoder.pkl         # label encoder for speakers
+│   ├── scaler.pkl                  # feature scaler fitted during training
+│   ├── data/                       # training audio, one folder per class
+│   └── models/                     # saved checkpoints
+├── frontend/
+│   ├── src/App.jsx                 # the whole UI: recorder, upload, results
+│   ├── src/App.css
+│   ├── index.html
+│   ├── tailwind.config.js
+│   └── package.json
+└── requirements.txt                # backend dependencies
+```
+
+## Setup
+
+### Backend
+
+```bash
+git clone https://github.com/alaaawael/Speech-Emotion-Detection.git
+cd Speech-Emotion-Detection
+
+python -m venv venv
+# Windows: venv\Scripts\activate
+# macOS / Linux:
+source venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+`pydub` needs **ffmpeg** to read audio files. Install it on your system rather than committing the binaries:
+
+- Windows: `winget install ffmpeg`, or download a build and add its `bin` folder to `PATH`
+- macOS: `brew install ffmpeg`
+- Ubuntu / Debian: `sudo apt install ffmpeg`
+
+`app.py` currently points at `ffmpeg.exe`, `ffprobe.exe` and `ffplay.exe` in the backend folder. Change those three lines to plain `ffmpeg` / `ffprobe` (or remove them and let pydub find ffmpeg on `PATH`).
+
+If the `.h5` model files are not present, train them first:
+
+```bash
+cd backend
+python train.py
+```
+
+Then start the API:
+
+```bash
+python run.py
+```
+
+The service listens on `http://localhost:5000` and prints the endpoint list on startup.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite serves the UI on `http://localhost:5173`. If the API is not on `localhost:5000`, update the base URL at the top of `src/App.jsx`.
+
+## Usage
+
+Record a clip in the browser and press predict, or call the API directly:
+
+```bash
+curl -X POST http://localhost:5000/api/predict \
+  -F "audio=@backend/data/happy/sample_01.wav"
+```
+
+Example response:
+
+```json
+{
+  "emotion": "happy",
+  "emotion_confidence": 0.91,
+  "speaker": "speaker_2",
+  "speaker_confidence": 0.97
+}
+```
+
+Check the models are loaded before testing the UI:
+
+```bash
+curl http://localhost:5000/api/health
+curl http://localhost:5000/api/metrics
+```
+
+## Results
+
+| Model | Test accuracy |
+| --- | --- |
+| Emotion classifier | 74.3% |
+| Speaker identification | 96.5% |
+
+Speaker identification is the easier task because each speaker has a distinct voice signature. Emotion is harder: the same person can sound different from one recording to the next, and the classes overlap (bored vs neutral, calm vs sad).
+
+## What I learned
+
+- Turning raw audio into model input: trimming silence, extracting features, and keeping training and inference preprocessing identical.
+- Loading heavy models once at startup instead of per request, and why that decides whether the API is usable.
+- Serving a model over HTTP with Flask, handling multipart file uploads, and dealing with CORS between two dev servers.
+- Keeping label encoders and scalers in sync with the model that was trained on them.
+
+## What is next
+
+- Wrap the backend in Docker so a reviewer can run it with one command.
+- Add pytest tests for the preprocessing functions and the predict endpoint.
+- Deploy the API and the front end and put the live link at the top of this README.
+- Add a simple request log table so predictions can be reviewed later.
+- Show a confidence bar per emotion instead of only the top label.
+
+## Notes
+
+The ffmpeg Windows binaries (`ffmpeg.exe`, `ffplay.exe`, `ffprobe.exe`, about 300 MB together) do not belong in the repository. Install ffmpeg on your system as shown in Setup instead. The model checkpoints stay because the API loads them, and `train.py` can regenerate them if they are missing.
