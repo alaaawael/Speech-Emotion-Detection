@@ -184,25 +184,12 @@ What the stored evaluation can and cannot say about mistakes.
 
 For the model this app serves, the saved evaluation in `backend/model_metrics.json` is three numbers: emotion accuracy 74.3%, speaker accuracy 96.5%, and a 363-feature input. There is no per-class precision, recall or F1 for it and no confusion matrix, so nothing here can tell you which emotions get confused with which. `train.py` does print a full `classification_report` and a confusion matrix at the end of training, but only to the console. They were never written to a file, so they went with the run.
 
-One earlier run did save its matrix. It is at `backend/models/model_metrics.json`, and it is worth reading, though not as a pattern of confusions. Emotion accuracy there was 26.7% and weighted F1 0.113, over 288 test samples:
-
-| true \ predicted | angry | happy | neutral | sad | scared | surprised |
-| --- | --- | --- | --- | --- | --- | --- |
-| angry | 0 | 0 | 0 | 0 | 38 | 0 |
-| happy | 0 | 0 | 0 | 0 | 38 | 0 |
-| neutral | 0 | 0 | 0 | 0 | 58 | 0 |
-| sad | 0 | 0 | 0 | 0 | 39 | 0 |
-| scared | 0 | 0 | 0 | 0 | 77 | 0 |
-| surprised | 0 | 0 | 0 | 0 | 38 | 0 |
-
-Every sample landed on `scared`, and 77 of 288 is 26.7%, exactly the accuracy: the model had stopped discriminating and was answering with the largest class. Its speaker model in the same file scored 89.6%, so the features were still usable and the emotion head is what collapsed. That is the failure worth watching for, because it looks like a number rather than an error.
-
-Two things in the pipeline also make the reported accuracies generous:
+Two things in the pipeline make the reported accuracies generous:
 
 - Audio is augmented (white noise, pitch shifted by two semitones) before the train/test split, so a recording and its variants can land on both sides of it, and the same actor is in train and test by construction. 74.3% is therefore not a speaker-independent result and is not comparable to published RAVDESS numbers.
 - The loader maps eight RAVDESS emotion codes onto six labels: `01` and `02` both become `neutral`, and `05` and `07` both become `angry` (in RAVDESS that is neutral with calm, and angry with disgust). Those pairs cannot be told apart by the labels, so any confusion between them belongs to the label map, not the model.
 
-What I would measure next: per-class precision, recall and F1 for the current model, plus its matrix; accuracy per actor, which would show whether one voice drags the average; and a speaker-independent split with augmentation applied only on the training side. Two lines would keep the report next time, `classification_report(..., output_dict=True)` written out beside `model_metrics.json` and the matrix as a small PNG, and a check that fails a run when one class takes more than 80% of the predictions would have caught the run above before it was saved.
+What I would measure next: per-class precision, recall and F1 for the current model, plus its matrix; accuracy per actor, which would show whether one voice drags the average; and a speaker-independent split with augmentation applied only on the training side. Two lines would keep the report next time, `classification_report(..., output_dict=True)` written out beside `model_metrics.json` and the matrix as a small PNG, and a check that fails a run when one class takes more than 80% of the predictions would catch a model that has collapsed onto one class before it is saved.
 
 ## What I learned
 
