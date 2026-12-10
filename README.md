@@ -117,6 +117,31 @@ npm run dev
 
 Vite serves the UI on `http://localhost:5173`. If the API is not on `localhost:5000`, update the base URL at the top of `src/App.jsx`.
 
+## Experiment tracking
+
+The accuracy numbers in this README came from a training run whose console output is gone. What survives is the saved model and the evaluation recorded in `backend/model_metrics.json`, and `backend/log_existing_run.py` puts those into MLflow so the numbers have a run behind them that anyone can open:
+
+```bash
+cd backend
+python log_existing_run.py     # one run per model, written to ./mlruns
+mlflow ui --port 5001          # the API already uses 5000
+```
+
+The UI at `http://127.0.0.1:5001` shows two runs, `emotion-cnn-attention (saved model)` and `speaker-mlp (saved model)`. Each one logs the model file it was loaded from, its parameter count, its layer count, the 363-feature input width and the class count, plus the recorded test accuracy: 0.743 for emotion and 0.965 for speaker. `model_metrics.json` and the Keras model are attached as artifacts. This logs the saved models and their recorded evaluation, not a new training run: no audio is read and nothing is retrained.
+
+![An MLflow run for the saved emotion model, with its parameters and recorded test accuracy](images/mlflow-run.png)
+
+![The same run's artifacts, with the Keras model attached](images/mlflow-artifacts.png)
+
+Training logs itself the same way when asked, and does nothing extra otherwise:
+
+```bash
+python train.py --mlflow                     # params, per-epoch loss and accuracy, final test metrics
+python train.py --mlflow --mlflow-log-model  # the same, plus the two trained models as artifacts
+```
+
+Without the flag, `python train.py` behaves exactly as before. If mlflow is not installed the script says so in one line and carries on, and runs go to `./mlruns`, which is git-ignored, so no weights or run data enter the repository.
+
 ## Usage
 
 Record a clip in the browser and press predict, or call the API directly:
