@@ -2,6 +2,8 @@
 
 Record a few seconds of speech in the browser and get back the speaker's emotion and identity, served by a Flask API running two trained models.
 
+The trained weights are not stored in git. After cloning, run `python download_models.py` from `backend/` and it fetches both models from the release in one step. Older model variants from earlier iterations are not shipped.
+
 ![Upload screen](images/speech-emotion-home.png)
 
 The upload screen with the recorder, the file upload tab and an empty result panel.

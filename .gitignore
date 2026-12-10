@@ -3,3 +3,4 @@ venv/
 mlruns/
 backend/data/
 *.h5
+__pycache__/

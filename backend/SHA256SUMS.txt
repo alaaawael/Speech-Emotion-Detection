@@ -1,0 +1,3 @@
+# sha256 of each model file once downloaded, after joining any split parts
+c1e3cd6355246c601e2562054a3b3a05ce2384c46a793a193c28f669788d660b  emotion_model_high_accuracy.h5
+983a77c98cd2d2920deb38b89f02d58828206851aae840f19d8f9a132d6588fe  speaker_model.h5
