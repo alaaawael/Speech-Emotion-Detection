@@ -2,8 +2,13 @@
 
 Record a few seconds of speech in the browser and get back the speaker's emotion and identity, served by a Flask API running two trained models.
 
-<!-- Screenshot: drop the recording screen here, e.g. ![Recording screen](docs/screenshot-record.png) -->
-<!-- Demo: a 10 second screen recording of a prediction is the single most useful thing you can add, e.g. ![Demo](docs/demo.gif) -->
+![Upload screen](images/speech-emotion-home.png)
+
+The upload screen with the recorder, the file upload tab and an empty result panel.
+
+![Prediction result](images/speech-emotion-prediction.png)
+
+The result panel for a demo clip from the RAVDESS dataset: Angry at 87.9% confidence and speaker Actor 01.
 <!-- Live URL: once deployed, put it here as "**Live demo:** https://..." -->
 
 ## What it does
@@ -85,7 +90,7 @@ pip install -r requirements.txt
 - macOS: `brew install ffmpeg`
 - Ubuntu / Debian: `sudo apt install ffmpeg`
 
-`app.py` currently points at `ffmpeg.exe`, `ffprobe.exe` and `ffplay.exe` in the backend folder. Change those three lines to plain `ffmpeg` / `ffprobe` (or remove them and let pydub find ffmpeg on `PATH`).
+`backend/app.py` resolves `ffmpeg` and `ffprobe` from your `PATH`, so installing ffmpeg as above is enough. To point it at a specific binary, set `FFMPEG_PATH` (and optionally `FFPROBE_PATH`); if neither is found it falls back to `ffmpeg.exe` / `ffprobe.exe` next to `app.py`.
 
 If the `.h5` model files are not present, train them first:
 

@@ -6,6 +6,7 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
 import json
+import shutil
 import pickle
 import numpy as np
 import tensorflow as tf
@@ -17,10 +18,24 @@ import scipy.signal as signal
 from train import EnhancedAudioPreprocessor, AttentionLayer, SpeakerIdentificationModel
 
 # --- FFMPEG CONFIGURATION ---
-cwd = os.getcwd()
-AudioSegment.converter = os.path.join(cwd, "ffmpeg.exe")
-AudioSegment.ffmpeg = os.path.join(cwd, "ffmpeg.exe")
-AudioSegment.ffprobe = os.path.join(cwd, "ffprobe.exe")
+# pydub shells out to ffmpeg and ffprobe. Resolve them from PATH so the API runs
+# on macOS and Linux, allow an explicit override through FFMPEG_PATH /
+# FFPROBE_PATH, and keep the old Windows binaries next to this file working.
+def _resolve_binary(env_var, name):
+    override = os.environ.get(env_var)
+    if override:
+        return override
+    found = shutil.which(name)
+    if found:
+        return found
+    legacy = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".exe")
+    if os.path.exists(legacy):
+        return legacy
+    return name
+
+AudioSegment.converter = _resolve_binary("FFMPEG_PATH", "ffmpeg")
+AudioSegment.ffmpeg = AudioSegment.converter
+AudioSegment.ffprobe = _resolve_binary("FFPROBE_PATH", "ffprobe")
 
 app = Flask(__name__)
 CORS(app)
@@ -89,8 +104,8 @@ def predict():
             audio_seg = audio_seg.set_frame_rate(22050).set_channels(1)
             audio_seg.export(processed_path, format="wav")
         except Exception as e:
-            if not os.path.exists(os.path.join(os.getcwd(), "ffmpeg.exe")):
-                return jsonify({'error': 'ffmpeg.exe not found.'}), 500
+            if not (shutil.which(AudioSegment.converter) or os.path.exists(AudioSegment.converter)):
+                return jsonify({'error': 'ffmpeg not found. Install it or set FFMPEG_PATH.'}), 500
             return jsonify({'error': f'FFmpeg error: {str(e)}'}), 500
         
         # Load Raw Audio
