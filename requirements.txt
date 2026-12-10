@@ -8,3 +8,5 @@ flask>=3.0.0
 flask-cors>=4.0.0
 soundfile>=0.12.1
 pydub>=0.25.1
+# Optional at runtime: training works without it, and only --mlflow uses it.
+mlflow>=2.16,<3.0

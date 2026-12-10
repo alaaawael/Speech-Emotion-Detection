@@ -3,6 +3,8 @@
 # ============================================================================
 
 import os
+import argparse
+import contextlib
 import numpy as np
 import librosa
 from sklearn.model_selection import train_test_split
@@ -18,6 +20,57 @@ from tensorflow.keras import layers, models, backend as K
 from tensorflow.keras.callbacks import EarlyStopping, ReduceLROnPlateau, ModelCheckpoint
 
 warnings.filterwarnings('ignore')
+
+
+# ============================================================================
+# OPTIONAL EXPERIMENT TRACKING (MLFLOW)
+# ============================================================================
+
+class MlflowEpochLogger(keras.callbacks.Callback):
+    """Log one epoch of Keras metrics to the active MLflow run.
+
+    The callback is only appended when training is started with --mlflow, so a
+    plain run never touches MLflow.
+    """
+
+    def __init__(self, mlflow, prefix):
+        super().__init__()
+        self._mlflow = mlflow
+        self._prefix = prefix
+
+    def on_epoch_end(self, epoch, logs=None):
+        payload = {f"{self._prefix}/{name}": float(value)
+                   for name, value in (logs or {}).items()
+                   if isinstance(value, (int, float))}
+        payload[f"{self._prefix}/epoch"] = epoch + 1
+        self._mlflow.log_metrics(payload, step=epoch + 1)
+
+
+def _learning_rate(model):
+    """Learning rate as a plain float, for logging."""
+    lr = model.optimizer.learning_rate
+    try:
+        return float(lr.numpy())
+    except AttributeError:
+        return float(lr)
+
+
+def _shared_params(X_train, X_all, y_emo):
+    """Feature and split settings both runs are trained with."""
+    return {
+        'sample_rate': 22050,
+        'duration_seconds': 3,
+        'n_mfcc': 40,
+        'n_mels': 128,
+        'feature_vector_length': int(X_train.shape[1]),
+        'augmentation': True,
+        'test_size': 0.15,
+        'validation_size': 0.15,
+        'random_state': 42,
+        'samples_before_split': int(len(X_all)),
+        'train_samples': int(len(X_train)),
+        'emotion_classes': int(len(np.unique(y_emo))),
+    }
 
 # ============================================================================
 # 1. SHARED CLASSES (Must be importable by app.py)
@@ -231,7 +284,17 @@ class EnhancedDatasetLoader:
                                         
         return np.array(data), np.array(emo_labels), np.array(spk_labels)
 
-def train_system():
+def train_system(track=False, log_model=False):
+    mlflow = None
+    if track:
+        try:
+            import mlflow as _mlflow
+            mlflow = _mlflow
+        except ImportError:
+            print("mlflow is not installed, so this run is not tracked "
+                  "(pip install mlflow to enable experiment tracking).")
+            track = False
+
     DATASET_PATH = "data/RAVDESS"  # Ensure this path is correct
     
     loader = EnhancedDatasetLoader(DATASET_PATH)
@@ -275,8 +338,29 @@ def train_system():
         ReduceLROnPlateau(monitor='val_loss', factor=0.5, patience=5),
         ModelCheckpoint('emotion_model_high_accuracy.h5', save_best_only=True, monitor='val_accuracy')
     ]
-    emo_model.model.fit(X_train, y_e_train, validation_data=(X_val, y_e_val), 
-                        epochs=100, batch_size=32, callbacks=emo_callbacks)
+    emo_run_id = None
+    emo_run_context = mlflow.start_run(run_name='emotion-cnn-attention') if track else contextlib.nullcontext()
+    with emo_run_context as emo_run:
+        if track:
+            mlflow.log_params(_shared_params(X_train, X, y_emo))
+            mlflow.log_params({
+                'emotion/conv1_filters': 256,
+                'emotion/conv2_filters': 512,
+                'emotion/kernel_size': 5,
+                'emotion/lstm_units': 256,
+                'emotion/dense_units': 256,
+                'emotion/learning_rate': _learning_rate(emo_model.model),
+                'emotion/batch_size': 32,
+                'emotion/epochs': 100,
+                'emotion/early_stopping_patience': 15,
+                'emotion/reduce_lr_patience': 5,
+                'emotion/num_classes': int(len(emo_enc.classes_)),
+                'emotion/num_parameters': int(emo_model.model.count_params()),
+            })
+            emo_callbacks.append(MlflowEpochLogger(mlflow, 'emotion'))
+            emo_run_id = emo_run.info.run_id
+        emo_model.model.fit(X_train, y_e_train, validation_data=(X_val, y_e_val), 
+                            epochs=100, batch_size=32, callbacks=emo_callbacks)
     
     # --- 2. Train Speaker Model ---
     print("\nTraining Speaker Model...")
@@ -287,8 +371,28 @@ def train_system():
         EarlyStopping(monitor='val_loss', patience=10, restore_best_weights=True),
         ModelCheckpoint('speaker_model.h5', save_best_only=True, monitor='val_accuracy')
     ]
-    spk_model.model.fit(X_train, y_s_train, validation_data=(X_val, y_s_val), 
-                        epochs=50, batch_size=32, callbacks=spk_callbacks)
+    spk_run_id = None
+    spk_run_context = mlflow.start_run(run_name='speaker-mlp') if track else contextlib.nullcontext()
+    with spk_run_context as spk_run:
+        if track:
+            mlflow.log_params(_shared_params(X_train, X, y_emo))
+            mlflow.log_params({
+                'speaker/dense_units_1': 512,
+                'speaker/dense_units_2': 256,
+                'speaker/dense_units_3': 128,
+                'speaker/dropout_hidden': 0.4,
+                'speaker/dropout_output': 0.3,
+                'speaker/learning_rate': _learning_rate(spk_model.model),
+                'speaker/batch_size': 32,
+                'speaker/epochs': 50,
+                'speaker/early_stopping_patience': 10,
+                'speaker/num_speakers': int(len(spk_enc.classes_)),
+                'speaker/num_parameters': int(spk_model.model.count_params()),
+            })
+            spk_callbacks.append(MlflowEpochLogger(mlflow, 'speaker'))
+            spk_run_id = spk_run.info.run_id
+        spk_model.model.fit(X_train, y_s_train, validation_data=(X_val, y_s_val), 
+                            epochs=50, batch_size=32, callbacks=spk_callbacks)
     
     # --- Save Everything ---
     print("Saving artifacts...")
@@ -301,8 +405,8 @@ def train_system():
     with open('scaler.pkl', 'wb') as f: pickle.dump(scaler, f)
     
     # Metrics
-    loss, acc_emo = emo_model.model.evaluate(X_test, y_e_test)
-    loss, acc_spk = spk_model.model.evaluate(X_test, y_s_test)
+    loss_emo, acc_emo = emo_model.model.evaluate(X_test, y_e_test)
+    loss_spk, acc_spk = spk_model.model.evaluate(X_test, y_s_test)
     
     metrics = {
         'emotion_accuracy': acc_emo,
@@ -310,6 +414,23 @@ def train_system():
         'input_shape': int(X_train.shape[1])
     }
     with open('model_metrics.json', 'w') as f: json.dump(metrics, f)
+
+    if track:
+        with mlflow.start_run(run_id=emo_run_id):
+            mlflow.log_metrics({
+                'emotion/test_loss': float(loss_emo),
+                'emotion/test_accuracy': float(acc_emo),
+            })
+            if log_model:
+                mlflow.keras.log_model(emo_model.model, 'model')
+        with mlflow.start_run(run_id=spk_run_id):
+            mlflow.log_metrics({
+                'speaker/test_loss': float(loss_spk),
+                'speaker/test_accuracy': float(acc_spk),
+            })
+            if log_model:
+                mlflow.keras.log_model(spk_model.model, 'model')
+        print(f"MLflow runs: emotion={emo_run_id} speaker={spk_run_id}")
     
     print(f"\n✅ Done!")
     print(f"Emotion Accuracy: {acc_emo*100:.2f}%")
@@ -336,4 +457,11 @@ def train_system():
     print("="*50)
 
 if __name__ == "__main__":
-    train_system()
+    parser = argparse.ArgumentParser(
+        description="Train the emotion and speaker models on RAVDESS.")
+    parser.add_argument('--mlflow', action='store_true',
+                        help='Log params, per-epoch metrics and the final test metrics to MLflow.')
+    parser.add_argument('--mlflow-log-model', action='store_true',
+                        help='Also log the trained models as MLflow artifacts.')
+    args = parser.parse_args()
+    train_system(track=args.mlflow, log_model=args.mlflow_log_model)
