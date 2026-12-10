@@ -209,3 +209,7 @@ What I would measure next: per-class precision, recall and F1 for the current mo
 ## Notes
 
 The ffmpeg Windows binaries (`ffmpeg.exe`, `ffplay.exe`, `ffprobe.exe`, about 300 MB together) do not belong in the repository. Install ffmpeg on your system as shown in Setup instead. The model checkpoints stay because the API loads them, and `train.py` can regenerate them if they are missing.
+
+## Data
+
+The models were trained on the RAVDESS emotional speech corpus (Zenodo record 1188976, DOI 10.5281/zenodo.1188976, licence CC BY-NC-SA 4.0). The audio is not included in this repository: download `Audio_Speech_Actors_01-24.zip` from that record and unpack it into `backend/data/RAVDESS` if you want to retrain.
